@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root {
+  --bg-rail: #1e1f22;
+  --bg-sidebar: #2b2d31;
+  --bg-primary: #313338;
+  --bg-panel: #232428;
+  --bg-input: #383a40;
+  --bg-floating: #111214;
+  --bg-hover: #404249;
+  --border-subtle: #1e1f22;
+  --text-primary: #ffffff;
+  --text-normal: #dbdee1;
+  --text-muted: #949ba4;
+  --accent: #5865f2;
+  --accent-hover: #4752c4;
+  --accent-fg: #ffffff;
+  --danger: #f23f43;
+  --success: #23a55a;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    background-color: var(--bg-primary);
+    color: var(--text-normal);
+    color-scheme: dark;
+    font-family: "gg sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+/* Theme-aware overrides for Discord surface & text utility classes across all components */
+.bg-\[\#1e1f22\] { background-color: var(--bg-rail) !important; }
+.bg-\[\#2b2d31\] { background-color: var(--bg-sidebar) !important; }
+.bg-\[\#313338\] { background-color: var(--bg-primary) !important; }
+.bg-\[\#232428\] { background-color: var(--bg-panel) !important; }
+.bg-\[\#383a40\] { background-color: var(--bg-input) !important; }
+.bg-\[\#111214\] { background-color: var(--bg-floating) !important; }
+.bg-\[\#404249\] { background-color: var(--bg-hover) !important; }
+.bg-\[\#35373c\] { background-color: var(--bg-hover) !important; }
+.bg-\[\#41434a\] { background-color: var(--bg-hover) !important; }
+.bg-\[\#5865f2\] { background-color: var(--accent) !important; color: var(--accent-fg); }
+.bg-\[\#23a55a\] { background-color: var(--success) !important; }
+.bg-\[\#f23f43\] { background-color: var(--danger) !important; }
+
+.hover\:bg-\[\#35373c\]:hover { background-color: var(--bg-hover) !important; }
+.hover\:bg-\[\#404249\]:hover { background-color: var(--bg-hover) !important; }
+.hover\:bg-\[\#3f4147\]:hover { background-color: var(--bg-hover) !important; }
+.hover\:bg-\[\#2e3035\]\/70:hover { background-color: color-mix(in srgb, var(--bg-hover) 55%, transparent) !important; }
+.hover\:bg-\[\#5865f2\]:hover { background-color: var(--accent) !important; color: var(--accent-fg) !important; }
+.hover\:bg-\[\#4752c4\]:hover { background-color: var(--accent-hover) !important; }
+.hover\:bg-\[\#f23f43\]:hover { background-color: var(--danger) !important; }
+
+.border-\[\#1e1f22\] { border-color: var(--border-subtle) !important; }
+.border-\[\#2b2d31\] { border-color: var(--border-subtle) !important; }
+.border-\[\#3f4147\] { border-color: var(--border-subtle) !important; }
+.border-\[\#5865f2\] { border-color: var(--accent) !important; }
+.divide-\[\#3f4147\]\/50 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border-subtle) !important; }
+
+.text-white { color: var(--text-primary) !important; }
+.text-\[\#dbdee1\] { color: var(--text-normal) !important; }
+.text-\[\#b5bac1\] { color: var(--text-normal) !important; opacity: 0.88; }
+.text-\[\#949ba4\] { color: var(--text-muted) !important; }
+.text-\[\#80848e\] { color: var(--text-muted) !important; }
+.text-\[\#5865f2\] { color: var(--accent) !important; }
+.text-\[\#23a55a\] { color: var(--success) !important; }
+.text-\[\#f23f43\] { color: var(--danger) !important; }
+.hover\:text-white:hover { color: var(--text-primary) !important; }
+.hover\:text-\[\#dbdee1\]:hover { color: var(--text-normal) !important; }
+
+/* Keep accent/status buttons & avatars readable regardless of theme */
+.bg-\[\#5865f2\].text-white,
+.bg-\[\#5865f2\] .text-white {
+  color: var(--accent-fg) !important;
+}
+.bg-\[\#23a55a\].text-white,
+.bg-\[\#248046\].text-white,
+.bg-\[\#f23f43\].text-white {
+  color: #ffffff !important;
+}
+.from-\[\#1e1f22\] { --tw-gradient-from: var(--bg-rail) !important; }
+.via-\[\#2b2d31\] { --tw-gradient-via: var(--bg-sidebar) !important; }
+.to-\[\#1e1f22\] { --tw-gradient-to: var(--bg-rail) !important; }
+
+/* Custom theme-aware scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--bg-rail);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bg-floating);
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}

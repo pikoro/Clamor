@@ -1,0 +1,22 @@
+# Environment
+.env
+.env.local
+
+# Go
+backend/bin/
+backend/clamor
+*.test
+coverage.out
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Desktop (Tauri / Rust)
+desktop/src-tauri/target/
+
+# Docker / Data
+data/
+*.log
+.DS_Store

@@ -385,7 +385,7 @@ export function MessageItem({ message, compact = false, isThread = false }: Mess
                       </div>
                       {emb.thumbnail?.url && (
                         <img
-                          src={emb.thumbnail.url}
+                          src={resolveMediaUrl(emb.thumbnail.url)}
                           alt=""
                           className="w-20 h-20 rounded object-cover shrink-0"
                         />
@@ -393,7 +393,7 @@ export function MessageItem({ message, compact = false, isThread = false }: Mess
                     </div>
                     {emb.image?.url && (
                       <img
-                        src={emb.image.url}
+                        src={resolveMediaUrl(emb.image.url)}
                         alt=""
                         className="rounded max-h-72 object-contain"
                       />
@@ -401,7 +401,7 @@ export function MessageItem({ message, compact = false, isThread = false }: Mess
                     {(emb.footer?.text || emb.timestamp) && (
                       <div className="flex items-center gap-2 text-[11px] text-[#949ba4] pt-0.5">
                         {emb.footer?.icon_url && (
-                          <img src={emb.footer.icon_url} alt="" className="w-4 h-4 rounded-full" />
+                          <img src={resolveMediaUrl(emb.footer.icon_url)} alt="" className="w-4 h-4 rounded-full" />
                         )}
                         <span>
                           {emb.footer?.text}

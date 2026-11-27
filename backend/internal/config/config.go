@@ -11,6 +11,7 @@ type Config struct {
 	Port            string
 	NodeID          int64
 	Env             string
+	DebugMode       bool
 	CORSOrigins     []string
 	AdminEmails     []string
 	JWTSecret       string
@@ -37,6 +38,7 @@ func Load() *Config {
 		Port:             getEnv("PORT", "8080"),
 		NodeID:           getEnvInt64("NODE_ID", 1),
 		Env:              getEnv("ENV", "development"),
+		DebugMode:        getEnvBool("DEBUG_MODE", false),
 		CORSOrigins:      splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost")),
 		AdminEmails:      splitCSV(strings.ToLower(getEnv("ADMIN_EMAILS", ""))),
 		JWTSecret:        getEnv("JWT_SECRET", "clamor-dev-secret-change-in-production"),

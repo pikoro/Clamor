@@ -371,6 +371,48 @@ func (s *Server) handleGetSingleMessage(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, msgs[0])
 }
 
+// GET /api/v10/oauth2/applications/@me — required by Discord.Net / NadekoBot on startup.
+func (s *Server) handleDiscordOAuthAppMe(w http.ResponseWriter, r *http.Request) {
+	uid := userIDFromCtx(r.Context())
+	var username, displayName, bio string
+	var ownerID *int64
+	err := s.db.QueryRow(r.Context(), `
+		SELECT username, display_name, bio, bot_owner_id FROM users WHERE id = $1
+	`, uid).Scan(&username, &displayName, &bio, &ownerID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "application not found")
+		return
+	}
+	name := displayName
+	if name == "" {
+		name = username
+	}
+	var ownerObj map[string]any
+	if ownerID != nil {
+		if owner, err := s.loadPublicUser(r.Context(), *ownerID); err == nil {
+			ownerObj = map[string]any{
+				"id":            fmt.Sprintf("%d", owner.ID),
+				"username":      owner.Username,
+				"discriminator": "0",
+				"global_name":   owner.DisplayName,
+				"avatar":        nil,
+				"bot":           false,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":                     fmt.Sprintf("%d", uid),
+		"name":                   name,
+		"icon":                   nil,
+		"description":            bio,
+		"bot_public":             true,
+		"bot_require_code_grant": false,
+		"verify_key":             "0000000000000000000000000000000000000000000000000000000000000000",
+		"owner":                  ownerObj,
+		"flags":                  0,
+	})
+}
+
 // POST /api/v10/users/@me/channels — Discord-compatible DM creation accepting { recipient_id }.
 func (s *Server) handleDiscordCreateDM(w http.ResponseWriter, r *http.Request) {
 	var req struct {

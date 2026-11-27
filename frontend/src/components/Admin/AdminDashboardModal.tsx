@@ -228,6 +228,11 @@ export function AdminDashboardModal() {
               <span>Online</span>
               <span className="font-mono text-[#23a55a]">{overview.online_users} users</span>
             </div>
+            {overview.debug_mode && (
+              <div className="mt-2 px-2 py-1 rounded bg-[#f0b232]/15 border border-[#f0b232]/40 text-[#f0b232] text-[10px] font-bold uppercase tracking-wider text-center">
+                Debug Mode Active
+              </div>
+            )}
           </div>
         )}
       </aside>
@@ -556,6 +561,25 @@ export function AdminDashboardModal() {
                               className="px-2.5 py-1 rounded bg-[#f23f43]/20 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                             >
                               <Gavel className="w-3.5 h-3.5" /> Ban
+                            </button>
+                          )}
+                          {overview?.debug_mode && (
+                            <button
+                              onClick={async () => {
+                                if (
+                                  window.confirm(
+                                    `Permanently delete @${u.username}?\n\nThis will also delete any servers and bots they own and cannot be undone.`,
+                                  )
+                                ) {
+                                  await api.adminDeleteUser(u.id);
+                                  if (selectedAudit?.user?.id === u.id) setSelectedAudit(null);
+                                  await loadUsers(userQuery);
+                                }
+                              }}
+                              title={`Delete @${u.username} (Debug Mode)`}
+                              className="px-2 py-1 rounded bg-[#f23f43]/15 hover:bg-[#f23f43] text-[#f23f43] hover:text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
                             </button>
                           )}
                         </>

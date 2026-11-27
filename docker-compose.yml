@@ -56,6 +56,7 @@ services:
       PORT: 8080
       NODE_ID: ${NODE_ID:-1}
       ENV: ${ENV:-production}
+      DEBUG_MODE: ${DEBUG_MODE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}

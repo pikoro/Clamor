@@ -275,6 +275,11 @@ export const api = {
     }),
   adminUnbanUser: (userId: string) =>
     request<{ banned: boolean }>(`/admin/users/${userId}/unban`, { method: 'POST' }),
+  adminDeleteUser: (userId: string, purgeMessages = false) =>
+    request<{ deleted: boolean }>(
+      `/admin/users/${userId}${purgeMessages ? '?purge_messages=true' : ''}`,
+      { method: 'DELETE' },
+    ),
   adminSetUserAdmin: (userId: string, isAdmin: boolean) =>
     request<{ is_admin: boolean }>(`/admin/users/${userId}/admin`, {
       method: 'POST',

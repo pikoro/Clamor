@@ -400,8 +400,8 @@ func (h *Hub) loadPublicUser(ctx context.Context, userID int64) (models.PublicUs
 	return u, err
 }
 
-// loadFullGuildForGateway loads a Discord-compatible GUILD_CREATE payload for bot clients.
-func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (*models.Guild, error) {
+// loadFullGuildForGateway loads a Discord v10-compatible GUILD_CREATE payload for bot clients (including Discord.Net).
+func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (map[string]any, error) {
 	var g models.Guild
 	err := h.db.QueryRow(ctx, `
 		SELECT id, name, description, icon_url, banner_url, owner_id, system_channel_id, created_at,
@@ -412,7 +412,7 @@ func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (*mode
 		return nil, err
 	}
 
-	// Channels
+	channels := make([]models.Channel, 0)
 	chRows, err := h.db.Query(ctx, `
 		SELECT id, guild_id, parent_id, owner_id, type, name, topic, position, nsfw,
 		       rate_limit_per_user, bitrate, user_limit, last_message_id, origin_message_id, created_at
@@ -427,12 +427,13 @@ func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (*mode
 				&c.Position, &c.NSFW, &c.RateLimitPerUser, &c.Bitrate, &c.UserLimit,
 				&c.LastMessageID, &c.OriginMessageID, &c.CreatedAt,
 			); err == nil {
-				g.Channels = append(g.Channels, c)
+				c.Overwrites = []models.ChannelOverwrite{}
+				channels = append(channels, c)
 			}
 		}
 	}
 
-	// Roles
+	roles := make([]models.Role, 0)
 	rRows, err := h.db.Query(ctx, `
 		SELECT id, guild_id, name, color, hoist, mentionable, position, permissions, is_everyone, created_at
 		FROM roles WHERE guild_id = $1 ORDER BY position DESC, id ASC
@@ -442,12 +443,12 @@ func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (*mode
 		for rRows.Next() {
 			var rl models.Role
 			if err := rRows.Scan(&rl.ID, &rl.GuildID, &rl.Name, &rl.Color, &rl.Hoist, &rl.Mentionable, &rl.Position, &rl.Permissions, &rl.IsEveryone, &rl.CreatedAt); err == nil {
-				g.Roles = append(g.Roles, rl)
+				roles = append(roles, rl)
 			}
 		}
 	}
 
-	// Members
+	members := make([]models.GuildMember, 0)
 	mRows, err := h.db.Query(ctx, `
 		SELECT gm.guild_id, gm.user_id, gm.nickname, gm.joined_at,
 		       u.id, u.username, u.display_name, u.avatar_url, u.banner_url, u.bio, u.custom_status, u.status, u.is_bot
@@ -469,10 +470,54 @@ func (h *Hub) loadFullGuildForGateway(ctx context.Context, guildID int64) (*mode
 				m.Roles = []string{}
 				m.User.GlobalName = m.User.DisplayName
 				m.User.Discriminator = "0"
-				g.Members = append(g.Members, m)
+				members = append(members, m)
 			}
 		}
 	}
 
-	return &g, nil
+	var sysChanID any
+	if g.SystemChannelID != nil {
+		sysChanID = fmt.Sprintf("%d", *g.SystemChannelID)
+	}
+
+	return map[string]any{
+		"id":                            fmt.Sprintf("%d", g.ID),
+		"name":                          g.Name,
+		"description":                   g.Description,
+		"icon":                          nil,
+		"icon_url":                      g.IconURL,
+		"splash":                        nil,
+		"discovery_splash":              nil,
+		"owner_id":                      fmt.Sprintf("%d", g.OwnerID),
+		"afk_channel_id":                nil,
+		"afk_timeout":                   300,
+		"verification_level":            0,
+		"default_message_notifications": 0,
+		"explicit_content_filter":       0,
+		"roles":                         roles,
+		"emojis":                        []any{},
+		"stickers":                      []any{},
+		"features":                      []string{},
+		"mfa_level":                     0,
+		"application_id":                nil,
+		"system_channel_id":             sysChanID,
+		"system_channel_flags":          0,
+		"rules_channel_id":              nil,
+		"preferred_locale":              "en-US",
+		"public_updates_channel_id":     nil,
+		"nsfw_level":                    0,
+		"premium_tier":                  0,
+		"premium_progress_bar_enabled":  false,
+		"joined_at":                     g.CreatedAt,
+		"large":                         false,
+		"unavailable":                   false,
+		"member_count":                  g.MemberCount,
+		"voice_states":                  []any{},
+		"members":                       members,
+		"channels":                      channels,
+		"threads":                       []any{},
+		"presences":                     []any{},
+		"stage_instances":               []any{},
+		"guild_scheduled_events":        []any{},
+	}, nil
 }

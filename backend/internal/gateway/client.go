@@ -227,8 +227,10 @@ func (c *Client) handleIdentify(raw json.RawMessage) {
 		"v":                  10,
 		"session_id":         c.sessionID,
 		"resume_gateway_url": c.resumeURL,
+		"shard":              []int{0, 1},
 		"user":               user,
 		"guilds":             guildStubs,
+		"private_channels":   []any{},
 		"application": map[string]any{
 			"id":    fmt.Sprintf("%d", userID),
 			"flags": 0,

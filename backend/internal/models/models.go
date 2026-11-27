@@ -165,6 +165,7 @@ type Attachment struct {
 	ContentType string `json:"content_type"`
 	Size        int64  `json:"size"`
 	URL         string `json:"url"`
+	ProxyURL    string `json:"proxy_url,omitempty"`
 	ObjectKey   string `json:"-"`
 	Width       int    `json:"width,omitempty"`
 	Height      int    `json:"height,omitempty"`

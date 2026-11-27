@@ -87,7 +87,8 @@ func discordRateLimitHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Limit", "50")
 		w.Header().Set("X-RateLimit-Remaining", "49")
-		w.Header().Set("X-RateLimit-Reset-After", "1")
+		w.Header().Set("X-RateLimit-Reset", fmt.Sprintf("%d.000", time.Now().Add(time.Second).Unix()))
+		w.Header().Set("X-RateLimit-Reset-After", "1.000")
 		w.Header().Set("X-RateLimit-Bucket", "clamor-default")
 		next.ServeHTTP(w, r)
 	})

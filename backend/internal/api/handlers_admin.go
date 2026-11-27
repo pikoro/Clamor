@@ -29,6 +29,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"node_id":      s.cfg.NodeID,
+		"debug_mode":   s.cfg.DebugMode,
 		"current":      s.metrics.Latest(),
 		"history":      s.metrics.History(),
 		"ws_conns":     wsConns,
@@ -430,6 +431,64 @@ func (s *Server) handleAdminUnbanUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"banned": false})
+}
+
+// DELETE /api/v1/admin/users/{userID} — permanently delete a user (and any servers/bots they own).
+// Only available when DEBUG_MODE=true in the server environment.
+func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.DebugMode {
+		writeError(w, http.StatusForbidden, "user deletion is only available when DEBUG_MODE=true")
+		return
+	}
+	actorID := userIDFromCtx(r.Context())
+	targetID, err := parseIDParam(r, "userID")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid user id")
+		return
+	}
+	if targetID == actorID {
+		writeError(w, http.StatusBadRequest, "you cannot delete yourself")
+		return
+	}
+
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to start transaction")
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// guilds.owner_id uses ON DELETE RESTRICT, so remove any guilds owned by this user first.
+	if _, err := tx.Exec(ctx, `DELETE FROM guilds WHERE owner_id = $1`, targetID); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to delete user-owned servers")
+		return
+	}
+
+	if r.URL.Query().Get("purge_messages") == "true" {
+		if _, err := tx.Exec(ctx, `DELETE FROM messages WHERE author_id = $1`, targetID); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to purge user messages")
+			return
+		}
+	}
+
+	res, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, targetID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to delete user")
+		return
+	}
+	if res.RowsAffected() == 0 {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to commit user deletion")
+		return
+	}
+
+	s.hub.DisconnectUser(targetID)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
 // POST /api/v1/admin/users/{userID}/admin — grant or revoke instance admin status.

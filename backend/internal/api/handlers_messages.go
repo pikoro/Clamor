@@ -1,12 +1,16 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -122,7 +126,7 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	var req createMessagePayload
 	ct := r.Header.Get("Content-Type")
-	if strings.HasPrefix(ct, "multipart/form-data") {
+	if strings.HasPrefix(strings.ToLower(ct), "multipart/form-data") {
 		if err := r.ParseMultipartForm(maxUploadSize); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid multipart payload")
 			return
@@ -133,21 +137,58 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 		if req.Content == "" {
 			req.Content = r.FormValue("content")
 		}
+		// Discord v10 multipart payload_json includes placeholder attachments (e.g. {"id":0,"filename":"x.png"})
+		// with no URL; keep only pre-uploaded Clamor URLs and populate actual uploads from MultipartForm.File.
+		preUploaded := req.Attachments[:0]
+		for _, a := range req.Attachments {
+			if a.URL != "" {
+				preUploaded = append(preUploaded, a)
+			}
+		}
+		req.Attachments = preUploaded
+
 		// Upload any files attached under files[n] or file (Discord multipart format)
-		if s.storage != nil && r.MultipartForm != nil {
-			for _, headers := range r.MultipartForm.File {
-				for _, fh := range headers {
+		if s.storage != nil && r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+			if !permissions.Has(perms, permissions.AttachFiles) {
+				writeError(w, http.StatusForbidden, "missing ATTACH_FILES permission")
+				return
+			}
+			fieldNames := make([]string, 0, len(r.MultipartForm.File))
+			for k := range r.MultipartForm.File {
+				fieldNames = append(fieldNames, k)
+			}
+			sort.Strings(fieldNames)
+
+			uploadedByName := make(map[string]string)
+			for _, fieldName := range fieldNames {
+				for _, fh := range r.MultipartForm.File[fieldName] {
 					f, err := fh.Open()
 					if err != nil {
 						continue
 					}
-					ext := filepath.Ext(fh.Filename)
-					objKey := fmt.Sprintf("uploads/%d%s", s.ids.Next(), ext)
-					fCT := fh.Header.Get("Content-Type")
-					if fCT == "" {
+					sniffBuf := make([]byte, 512)
+					n, _ := io.ReadFull(f, sniffBuf)
+					sniffed := http.DetectContentType(sniffBuf[:n])
+					ext := strings.ToLower(filepath.Ext(fh.Filename))
+					fCT := sniffed
+					if fCT == "" || fCT == "application/octet-stream" {
+						if hdrCT := fh.Header.Get("Content-Type"); hdrCT != "" && hdrCT != "application/octet-stream" {
+							fCT = hdrCT
+						} else if extCT := mime.TypeByExtension(ext); extCT != "" {
+							fCT = extCT
+						} else {
+							fCT = "application/octet-stream"
+						}
+					}
+					// Prevent active HTML/SVG XSS execution on uploaded bot attachments
+					lowerCT := strings.ToLower(fCT)
+					if strings.HasPrefix(lowerCT, "text/html") || strings.Contains(lowerCT, "svg") || strings.Contains(lowerCT, "javascript") {
 						fCT = "application/octet-stream"
 					}
-					uploadedURL, err := s.storage.Upload(r.Context(), objKey, f, fh.Size, fCT)
+
+					objKey := fmt.Sprintf("uploads/%d%s", s.ids.Next(), ext)
+					reader := io.MultiReader(bytes.NewReader(sniffBuf[:n]), f)
+					uploadedURL, err := s.storage.Upload(r.Context(), objKey, reader, fh.Size, fCT)
 					_ = f.Close()
 					if err == nil {
 						req.Attachments = append(req.Attachments, createMessageAttachment{
@@ -157,6 +198,34 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 							URL:         uploadedURL,
 							ObjectKey:   objKey,
 						})
+						uploadedByName[fh.Filename] = uploadedURL
+					}
+				}
+			}
+
+			// Resolve Discord "attachment://<filename>" references inside embeds to uploaded URLs
+			if len(uploadedByName) > 0 && len(req.Embeds) > 0 {
+				resolveAtt := func(u string) string {
+					if strings.HasPrefix(u, "attachment://") {
+						name := strings.TrimPrefix(u, "attachment://")
+						if resolved, ok := uploadedByName[name]; ok {
+							return resolved
+						}
+					}
+					return u
+				}
+				for i := range req.Embeds {
+					if req.Embeds[i].Image != nil {
+						req.Embeds[i].Image.URL = resolveAtt(req.Embeds[i].Image.URL)
+					}
+					if req.Embeds[i].Thumbnail != nil {
+						req.Embeds[i].Thumbnail.URL = resolveAtt(req.Embeds[i].Thumbnail.URL)
+					}
+					if req.Embeds[i].Author != nil {
+						req.Embeds[i].Author.IconURL = resolveAtt(req.Embeds[i].Author.IconURL)
+					}
+					if req.Embeds[i].Footer != nil {
+						req.Embeds[i].Footer.IconURL = resolveAtt(req.Embeds[i].Footer.IconURL)
 					}
 				}
 			}
@@ -257,6 +326,7 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 				ContentType: a.ContentType,
 				Size:        a.Size,
 				URL:         a.URL,
+				ProxyURL:    a.URL,
 				Width:       a.Width,
 				Height:      a.Height,
 			})

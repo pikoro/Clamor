@@ -205,6 +205,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/guilds/{guildID}", s.handleAdminDeleteGuild)
 				r.Get("/users", s.handleAdminListUsers)
 				r.Get("/users/{userID}/audit", s.handleAdminUserAudit)
+				r.Delete("/users/{userID}", s.handleAdminDeleteUser)
 				r.Post("/users/{userID}/ban", s.handleAdminBanUser)
 				r.Post("/users/{userID}/unban", s.handleAdminUnbanUser)
 				r.Post("/users/{userID}/admin", s.handleAdminSetAdmin)
@@ -228,6 +229,7 @@ func (s *Server) Router() http.Handler {
 			r.Use(s.requireAuth)
 
 			r.Get("/gateway/bot", s.handleDiscordGatewayInfo)
+			r.Get("/oauth2/applications/@me", s.handleDiscordOAuthAppMe)
 
 			// Users
 			r.Get("/users/@me", s.handleGetMe)

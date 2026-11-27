@@ -17,6 +17,14 @@ frontend/.vite/
 # Desktop (Tauri / Rust)
 desktop/src-tauri/target/
 
+# Windows & Android Clients
+clients/*/node_modules/
+clients/*/web/
+clients/windows/dist/
+clients/android/android/app/build/
+clients/android/android/.gradle/
+clients/android/android/build/
+
 # Docker / Data
 data/
 *.log

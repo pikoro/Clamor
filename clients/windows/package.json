@@ -1,0 +1,42 @@
+{
+  "name": "clamor-windows",
+  "version": "1.0.0",
+  "description": "Clamor standalone Windows desktop client",
+  "main": "main.js",
+  "scripts": {
+    "sync-web": "rm -rf web && cp -r ../../frontend/dist web",
+    "build:win": "npm run sync-web && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.clamor.desktop",
+    "productName": "Clamor",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "web/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Clamor-${version}-win-x64-portable.exe"
+    }
+  }
+}

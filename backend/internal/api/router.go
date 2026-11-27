@@ -70,6 +70,10 @@ func (s *Server) Router() http.Handler {
 		"tauri://localhost",
 		"http://tauri.localhost",
 		"https://tauri.localhost",
+		"capacitor://localhost",
+		"http://localhost",
+		"https://localhost",
+		"app://clamor",
 	}, s.cfg.CORSOrigins...)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   allowedOrigins,

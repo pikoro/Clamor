@@ -1,0 +1,13 @@
+{
+  "appId": "com.clamor.chat",
+  "appName": "Clamor",
+  "webDir": "web",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#1e1f22"
+  }
+}

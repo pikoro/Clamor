@@ -5,8 +5,13 @@ export function isDesktopApp(): boolean {
   if (typeof window === 'undefined') return false;
   return (
     '__TAURI_INTERNALS__' in window ||
+    'Capacitor' in window ||
     window.location.protocol === 'tauri:' ||
-    window.location.hostname === 'tauri.localhost'
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'app:' ||
+    window.location.protocol === 'file:' ||
+    window.location.hostname === 'tauri.localhost' ||
+    navigator.userAgent.includes('Electron')
   );
 }
 

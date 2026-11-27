@@ -185,9 +185,10 @@ export const api = {
   listThreads: (channelId: string) => request<Channel[]>(`/channels/${channelId}/threads`),
 
   // Messages, Pins & Reactions
-  listMessages: (channelId: string, opts?: { before?: string; limit?: number }) => {
+  listMessages: (channelId: string, opts?: { before?: string; after?: string; limit?: number }) => {
     const qs = new URLSearchParams();
     if (opts?.before) qs.set('before', opts.before);
+    if (opts?.after) qs.set('after', opts.after);
     if (opts?.limit) qs.set('limit', String(opts.limit));
     const q = qs.toString();
     return request<Message[]>(`/channels/${channelId}/messages${q ? `?${q}` : ''}`);

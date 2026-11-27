@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { AtSign, Hash, Megaphone, Menu, Pin, Search, Users } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, AtSign, CheckCheck, Hash, Megaphone, Menu, Pin, Search, Users } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
-import { useChatStore } from '../../stores/chatStore';
+import { isSnowflakeNewer, useChatStore } from '../../stores/chatStore';
 import { useUIStore } from '../../stores/uiStore';
 import { ChannelType, type Channel } from '../../types';
 import { MessageInput } from './MessageInput';
@@ -9,17 +9,92 @@ import { MessageItem } from './MessageItem';
 
 export function ChatArea({ channel }: { channel: Channel }) {
   const { user } = useAuthStore();
-  const { messagesByChannel, hasMoreByChannel, typingByChannel, loadOlderMessages } = useChatStore();
+  const {
+    messagesByChannel,
+    hasMoreByChannel,
+    hasMoreAfterByChannel,
+    unreadAnchorByChannel,
+    channelLoadSeq,
+    typingByChannel,
+    loadOlderMessages,
+    loadNewerMessages,
+    jumpToLatest,
+    ackChannelUpTo,
+  } = useChatStore();
   const { rightDrawer, toggleRightDrawer, setMobileNavOpen } = useUIStore();
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const unreadDividerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const loadingNewerRef = useRef(false);
+  const lastHandledLoadSeqRef = useRef<string>('');
+  const [loadingNewer, setLoadingNewer] = useState(false);
 
   const messages = messagesByChannel[channel.id] || [];
   const hasMore = hasMoreByChannel[channel.id] || false;
+  const hasMoreAfter = hasMoreAfterByChannel[channel.id] || false;
+  const unreadAnchorId = unreadAnchorByChannel[channel.id] || null;
+  const loadSeq = channelLoadSeq[channel.id] || 0;
   const typingUsers = typingByChannel[channel.id] || [];
 
+  const firstUnreadIndex = unreadAnchorId
+    ? messages.findIndex((m) => isSnowflakeNewer(m.id, unreadAnchorId))
+    : -1;
+  const hasUnreadBanner = firstUnreadIndex !== -1;
+  const unreadCountInView = hasUnreadBanner ? messages.length - firstUnreadIndex : 0;
+
+  // Initial scroll positioning when a channel finishes loading (or after Jump to Latest)
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [channel.id, messages.length]);
+    const key = `${channel.id}:${loadSeq}`;
+    if (loadSeq === 0 || lastHandledLoadSeqRef.current === key) return;
+    lastHandledLoadSeqRef.current = key;
+
+    requestAnimationFrame(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+
+      if (firstUnreadIndex !== -1 && unreadDividerRef.current) {
+        // Position the "Unread Messages" divider near the top so the last viewed message
+        // is visible just above it and the user can scroll down through unread entries.
+        const dividerTop = unreadDividerRef.current.offsetTop;
+        container.scrollTop = Math.max(0, dividerTop - 120);
+        isNearBottomRef.current =
+          container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+      } else {
+        container.scrollTop = container.scrollHeight;
+        isNearBottomRef.current = true;
+      }
+    });
+  }, [channel.id, loadSeq, firstUnreadIndex]);
+
+  // Auto-scroll only when a new message arrives while the user is already near the bottom
+  useEffect(() => {
+    if (hasMoreAfter) return;
+    if (isNearBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages.length, hasMoreAfter]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 80;
+    isNearBottomRef.current = nearBottom;
+
+    if (nearBottom && hasMoreAfter && !loadingNewerRef.current) {
+      loadingNewerRef.current = true;
+      setLoadingNewer(true);
+      void loadNewerMessages(channel.id).finally(() => {
+        loadingNewerRef.current = false;
+        setLoadingNewer(false);
+      });
+    } else if (nearBottom && !hasMoreAfter && messages.length > 0) {
+      // Persist read state once the user has scrolled to the latest message
+      ackChannelUpTo(channel.id, messages[messages.length - 1].id, false);
+    }
+  }, [channel.id, hasMoreAfter, loadNewerMessages, ackChannelUpTo, messages]);
 
   const isDM = channel.type === ChannelType.DM || channel.type === ChannelType.GROUP_DM;
   const dmTitle = isDM
@@ -91,8 +166,42 @@ export function ChatArea({ channel }: { channel: Channel }) {
         </div>
       </header>
 
+      {/* Unread Messages Top Bar */}
+      {hasUnreadBanner && (
+        <div className="shrink-0 bg-[#5865f2] text-white px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-medium shadow-xs">
+          <span className="truncate">
+            Unread messages{hasMoreAfter ? ` (${unreadCountInView}+ new)` : ` (${unreadCountInView} new)`}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => void jumpToLatest(channel.id)}
+              className="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <ArrowDown className="w-3.5 h-3.5" /> Jump to Latest
+            </button>
+            <button
+              onClick={() => {
+                const last = messages[messages.length - 1];
+                if (hasMoreAfter) {
+                  void jumpToLatest(channel.id);
+                } else if (last) {
+                  ackChannelUpTo(channel.id, last.id, true);
+                }
+              }}
+              className="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <CheckCheck className="w-3.5 h-3.5" /> Mark as Read
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Messages List */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden py-4">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto overflow-x-hidden py-4 relative"
+      >
         {hasMore ? (
           <div className="flex justify-center pb-4">
             <button
@@ -120,16 +229,52 @@ export function ChatArea({ channel }: { channel: Channel }) {
 
         <div>
           {messages.map((msg, idx) => {
+            const isFirstUnread = idx === firstUnreadIndex;
             const prev = idx > 0 ? messages[idx - 1] : null;
             const sameAuthor =
+              !isFirstUnread &&
               prev &&
               prev.author_id &&
               prev.author_id === msg.author_id &&
               !msg.reply_to_id &&
               new Date(msg.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
-            return <MessageItem key={msg.id} message={msg} compact={Boolean(sameAuthor)} />;
+            return (
+              <div key={msg.id}>
+                {isFirstUnread && (
+                  <div
+                    ref={unreadDividerRef}
+                    className="flex items-center gap-2 px-4 my-3 select-none"
+                  >
+                    <div className="flex-1 h-px bg-[#f23f43]" />
+                    <span className="px-2 py-0.5 rounded-full bg-[#f23f43] text-white text-[10px] font-bold uppercase tracking-wider">
+                      Unread Messages
+                    </span>
+                    <div className="flex-1 h-px bg-[#f23f43]" />
+                  </div>
+                )}
+                <MessageItem message={msg} compact={Boolean(sameAuthor)} />
+              </div>
+            );
           })}
         </div>
+
+        {hasMoreAfter && (
+          <div className="flex items-center justify-center gap-2 pt-4 pb-2">
+            <button
+              onClick={() => void loadNewerMessages(channel.id)}
+              disabled={loadingNewer}
+              className="px-4 py-1.5 rounded-full bg-[#2b2d31] hover:bg-[#35373c] text-xs font-medium text-[#dbdee1] cursor-pointer disabled:opacity-50"
+            >
+              {loadingNewer ? 'Loading newer messages...' : 'Load newer messages'}
+            </button>
+            <button
+              onClick={() => void jumpToLatest(channel.id)}
+              className="px-4 py-1.5 rounded-full bg-[#5865f2] hover:bg-[#4752c4] text-xs font-semibold text-white flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowDown className="w-3.5 h-3.5" /> Jump to Latest
+            </button>
+          </div>
+        )}
         <div ref={bottomRef} />
       </div>
 

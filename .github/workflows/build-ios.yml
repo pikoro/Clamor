@@ -1,0 +1,130 @@
+name: Build iOS Client (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: 'App version'
+        required: false
+        default: '1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Clamor web frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Initialize Capacitor iOS project
+        run: |
+          mkdir -p ios-build
+          cp -r frontend/dist ios-build/web
+          cat > ios-build/package.json << 'EOF'
+          {
+            "name": "clamor-ios",
+            "version": "1.0.0",
+            "dependencies": {
+              "@capacitor/core": "^7.2.0",
+              "@capacitor/ios": "^7.2.0"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^7.2.0"
+            }
+          }
+          EOF
+          cat > ios-build/capacitor.config.json << 'EOF'
+          {
+            "appId": "com.clamor.chat",
+            "appName": "Clamor",
+            "webDir": "web",
+            "ios": {
+              "backgroundColor": "#1e1f22",
+              "contentInset": "automatic"
+            }
+          }
+          EOF
+          cd ios-build
+          npm install
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Configure iOS App Icon and Info.plist permissions
+        run: |
+          # Set 1024x1024 AppIcon from Clamor icon
+          ICON_DEST="ios-build/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          sips -z 1024 1024 desktop/src-tauri/icons/icon.png --out "$ICON_DEST"
+
+          PLIST="ios-build/ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Clamor uses the microphone for voice channels and calls.'" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Clamor uses the microphone for voice channels and calls.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Clamor uses the camera for video channels and calls.'" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Clamor uses the camera for video channels and calls.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsArbitraryLoads true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsLocalNetworking true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST" || true
+
+      - name: Build unsigned iOS Release .app with xcodebuild
+        working-directory: ios-build/ios/App
+        run: |
+          if [ -d "App.xcworkspace" ]; then
+            xcodebuild \
+              -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build/DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          else
+            xcodebuild \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build/DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          fi
+
+      - name: Package unsigned .ipa for sideloading
+        run: |
+          VERSION="${{ github.event.inputs.app_version || '1.0.0' }}"
+          APP_PATH=$(find ios-build/ios/App/build/DerivedData/Build/Products/Release-iphoneos -name "*.app" -maxdepth 2 | head -n 1)
+          echo "Found built app: $APP_PATH"
+          mkdir -p ipa-out/Payload
+          cp -r "$APP_PATH" ipa-out/Payload/
+          cd ipa-out
+          zip -qry "../Clamor-${VERSION}-ios-unsigned.ipa" Payload
+          cd ..
+          ls -lh "Clamor-${VERSION}-ios-unsigned.ipa"
+
+      - name: Upload iOS .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clamor-ios-ipa
+          path: Clamor-*-ios-unsigned.ipa
+          retention-days: 30

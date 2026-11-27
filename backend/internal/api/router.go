@@ -10,6 +10,7 @@ import (
 	"github.com/clamor-chat/clamor/internal/auth"
 	"github.com/clamor-chat/clamor/internal/config"
 	"github.com/clamor-chat/clamor/internal/gateway"
+	"github.com/clamor-chat/clamor/internal/metrics"
 	"github.com/clamor-chat/clamor/internal/models"
 	"github.com/clamor-chat/clamor/internal/permissions"
 	"github.com/clamor-chat/clamor/internal/sfu"
@@ -31,6 +32,7 @@ type Server struct {
 	ids     *snowflake.Generator
 	hub     *gateway.Hub
 	sfu     *sfu.Manager
+	metrics *metrics.Collector
 	cfg     *config.Config
 }
 
@@ -42,6 +44,7 @@ func NewServer(
 	ids *snowflake.Generator,
 	hub *gateway.Hub,
 	sfuMgr *sfu.Manager,
+	metricsCol *metrics.Collector,
 	cfg *config.Config,
 ) *Server {
 	return &Server{
@@ -52,6 +55,7 @@ func NewServer(
 		ids:     ids,
 		hub:     hub,
 		sfu:     sfuMgr,
+		metrics: metricsCol,
 		cfg:     cfg,
 	}
 }
@@ -192,6 +196,20 @@ func (s *Server) Router() http.Handler {
 			// Guild Slash Commands & Client Interactions
 			r.Get("/guilds/{guildID}/commands", s.handleListGuildAvailableCommands)
 			r.Post("/interactions", s.handleTriggerInteraction)
+
+			// Instance Admin Control Panel (requires is_admin = TRUE)
+			r.Route("/admin", func(r chi.Router) {
+				r.Use(s.requireAdmin)
+				r.Get("/overview", s.handleAdminOverview)
+				r.Get("/guilds", s.handleAdminListGuilds)
+				r.Delete("/guilds/{guildID}", s.handleAdminDeleteGuild)
+				r.Get("/users", s.handleAdminListUsers)
+				r.Get("/users/{userID}/audit", s.handleAdminUserAudit)
+				r.Post("/users/{userID}/ban", s.handleAdminBanUser)
+				r.Post("/users/{userID}/unban", s.handleAdminUnbanUser)
+				r.Post("/users/{userID}/admin", s.handleAdminSetAdmin)
+				r.Get("/bots", s.handleAdminBotStats)
+			})
 		})
 	})
 

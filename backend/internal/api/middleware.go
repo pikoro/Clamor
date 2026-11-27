@@ -58,9 +58,26 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
+		var isBanned bool
+		if err := s.db.QueryRow(r.Context(), `SELECT is_banned FROM users WHERE id = $1`, claims.UserID).Scan(&isBanned); err != nil || isBanned {
+			writeError(w, http.StatusForbidden, "account suspended")
+			return
+		}
 		ctx := context.WithValue(r.Context(), ctxUserIDKey, claims.UserID)
 		ctx = context.WithValue(ctx, ctxIsBotKey, false)
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		uid := userIDFromCtx(r.Context())
+		var isAdmin bool
+		if err := s.db.QueryRow(r.Context(), `SELECT is_admin FROM users WHERE id = $1 AND is_banned = FALSE`, uid).Scan(&isAdmin); err != nil || !isAdmin {
+			writeError(w, http.StatusForbidden, "instance administrator privileges required")
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

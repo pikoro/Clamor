@@ -210,3 +210,9 @@ func (m *Manager) GetGuildVoiceStates(guildID int64) []models.VoiceState {
 	}
 	return out
 }
+
+func (m *Manager) Stats() (activeRooms int, activePeers int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.rooms), len(m.states)
+}

@@ -7,6 +7,7 @@ import {
   LogOut,
   Plus,
   Settings,
+  Shield,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -203,6 +204,17 @@ export function GuildRail() {
       >
         <Compass className="w-5 h-5" />
       </button>
+
+      {/* Instance Admin Control Panel (visible to instance admins) */}
+      {user?.is_admin && (
+        <button
+          onClick={() => openModal('admin_dashboard')}
+          title="Instance Admin Panel"
+          className="mt-auto w-12 h-12 rounded-[24px] hover:rounded-[16px] bg-[#313338] hover:bg-[#f23f43] text-[#f0b232] hover:text-white flex items-center justify-center transition-all cursor-pointer"
+        >
+          <Shield className="w-5 h-5" />
+        </button>
+      )}
     </nav>
   );
 }

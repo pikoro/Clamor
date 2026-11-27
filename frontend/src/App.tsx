@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Menu } from 'lucide-react';
+import { AdminDashboardModal } from './components/Admin/AdminDashboardModal';
 import { AuthScreen } from './components/Auth/AuthScreen';
 import { ChatArea } from './components/Chat/ChatArea';
 import { PinnedPanel } from './components/Chat/PinnedPanel';
@@ -184,6 +185,7 @@ export default function App() {
       {modal === 'guild_settings' && <GuildSettingsModal />}
       {modal === 'user_settings' && <UserSettingsModal />}
       {modal === 'quick_switcher' && <QuickSwitcherModal />}
+      {modal === 'admin_dashboard' && <AdminDashboardModal />}
 
       {/* Global Right-Click Context Menu */}
       <ContextMenu />

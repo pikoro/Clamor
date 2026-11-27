@@ -12,6 +12,7 @@ type Config struct {
 	NodeID          int64
 	Env             string
 	CORSOrigins     []string
+	AdminEmails     []string
 	JWTSecret       string
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
@@ -37,6 +38,7 @@ func Load() *Config {
 		NodeID:           getEnvInt64("NODE_ID", 1),
 		Env:              getEnv("ENV", "development"),
 		CORSOrigins:      splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost")),
+		AdminEmails:      splitCSV(strings.ToLower(getEnv("ADMIN_EMAILS", ""))),
 		JWTSecret:        getEnv("JWT_SECRET", "clamor-dev-secret-change-in-production"),
 		AccessTokenTTL:   getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
 		RefreshTokenTTL:  getEnvDuration("REFRESH_TOKEN_TTL", 30*24*time.Hour),

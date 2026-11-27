@@ -262,6 +262,26 @@ export const api = {
     data: Record<string, unknown>;
   }) => request<{ id: string }>('/interactions', { method: 'POST', body: JSON.stringify(payload) }),
 
+  // Instance Admin Control Panel
+  adminOverview: () => request<any>('/admin/overview'),
+  adminListGuilds: () => request<any[]>('/admin/guilds'),
+  adminDeleteGuild: (guildId: string) => request<void>(`/admin/guilds/${guildId}`, { method: 'DELETE' }),
+  adminListUsers: (q = '') => request<any[]>(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  adminUserAudit: (userId: string) => request<any>(`/admin/users/${userId}/audit`),
+  adminBanUser: (userId: string, reason = '') =>
+    request<{ banned: boolean }>(`/admin/users/${userId}/ban`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  adminUnbanUser: (userId: string) =>
+    request<{ banned: boolean }>(`/admin/users/${userId}/unban`, { method: 'POST' }),
+  adminSetUserAdmin: (userId: string, isAdmin: boolean) =>
+    request<{ is_admin: boolean }>(`/admin/users/${userId}/admin`, {
+      method: 'POST',
+      body: JSON.stringify({ is_admin: isAdmin }),
+    }),
+  adminBotStats: () => request<any>('/admin/bots'),
+
   // Uploads
   uploadFile: async (file: File): Promise<Attachment> => {
     const form = new FormData();

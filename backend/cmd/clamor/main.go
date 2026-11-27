@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/clamor-chat/clamor/internal/config"
 	"github.com/clamor-chat/clamor/internal/db"
 	"github.com/clamor-chat/clamor/internal/gateway"
+	"github.com/clamor-chat/clamor/internal/metrics"
 	"github.com/clamor-chat/clamor/internal/sfu"
 	"github.com/clamor-chat/clamor/internal/snowflake"
 	"github.com/clamor-chat/clamor/internal/storage"
@@ -22,7 +24,9 @@ import (
 
 func main() {
 	cfg := config.Load()
-	if cfg.Env == "production" && (len(cfg.JWTSecret) < 32 || cfg.JWTSecret == "clamor-dev-secret-change-in-production") {
+	if cfg.Env == "production" && (len(cfg.JWTSecret) < 32 ||
+		cfg.JWTSecret == "clamor-dev-secret-change-in-production" ||
+		strings.HasPrefix(cfg.JWTSecret, "CHANGE_ME")) {
 		log.Fatalf("security error: JWT_SECRET must be set to a strong secret (>= 32 chars) in production")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -83,9 +87,12 @@ func main() {
 	sfuMgr := sfu.NewManager(hub, cfg)
 	hub.SetVoiceHandler(sfuMgr)
 
+	metricsCol := metrics.NewCollector()
+	go metricsCol.Run(ctx)
+
 	go hub.RunRedisSubscriber(ctx)
 
-	srv := api.NewServer(pool, rdb, store, tokens, ids, hub, sfuMgr, cfg)
+	srv := api.NewServer(pool, rdb, store, tokens, ids, hub, sfuMgr, metricsCol, cfg)
 	sfuMgr.SetAuthorizer(srv.CanJoinVoiceChannel)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,

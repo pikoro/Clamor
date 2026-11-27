@@ -13,11 +13,11 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	uid := userIDFromCtx(r.Context())
 	var user models.User
 	err := s.db.QueryRow(r.Context(), `
-		SELECT id, username, display_name, email, avatar_url, banner_url, bio, custom_status, status, created_at
+		SELECT id, username, display_name, email, avatar_url, banner_url, bio, custom_status, status, is_admin, created_at
 		FROM users WHERE id = $1
 	`, uid).Scan(
 		&user.ID, &user.Username, &user.DisplayName, &user.Email,
-		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.CreatedAt,
+		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.IsAdmin, &user.CreatedAt,
 	)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "user not found")

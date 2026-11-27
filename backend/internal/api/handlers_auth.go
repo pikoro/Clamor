@@ -70,15 +70,26 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Promote to instance admin if first human user or listed in ADMIN_EMAILS.
+	var existingHumans int
+	_ = s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE is_bot = FALSE`).Scan(&existingHumans)
+	isAdmin := existingHumans == 0
+	for _, ae := range s.cfg.AdminEmails {
+		if ae == req.Email {
+			isAdmin = true
+			break
+		}
+	}
+
 	userID := s.ids.Next()
 	var user models.User
 	err = s.db.QueryRow(r.Context(), `
-		INSERT INTO users (id, username, display_name, email, password_hash, status)
-		VALUES ($1, $2, $3, $4, $5, 'online')
-		RETURNING id, username, display_name, email, avatar_url, banner_url, bio, custom_status, status, created_at
-	`, userID, req.Username, req.DisplayName, req.Email, hash).Scan(
+		INSERT INTO users (id, username, display_name, email, password_hash, status, is_admin)
+		VALUES ($1, $2, $3, $4, $5, 'online', $6)
+		RETURNING id, username, display_name, email, avatar_url, banner_url, bio, custom_status, status, is_admin, created_at
+	`, userID, req.Username, req.DisplayName, req.Email, hash, isAdmin).Scan(
 		&user.ID, &user.Username, &user.DisplayName, &user.Email,
-		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.CreatedAt,
+		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.IsAdmin, &user.CreatedAt,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -109,12 +120,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var user models.User
 	var passwordHash string
 	err := s.db.QueryRow(r.Context(), `
-		SELECT id, username, display_name, email, password_hash, avatar_url, banner_url, bio, custom_status, status, created_at
+		SELECT id, username, display_name, email, password_hash, avatar_url, banner_url, bio, custom_status, status, is_admin, is_banned, ban_reason, created_at
 		FROM users
 		WHERE LOWER(email) = $1 OR LOWER(username) = $1
 	`, identifier).Scan(
 		&user.ID, &user.Username, &user.DisplayName, &user.Email, &passwordHash,
-		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.CreatedAt,
+		&user.AvatarURL, &user.BannerURL, &user.Bio, &user.CustomStatus, &user.Status, &user.IsAdmin, &user.IsBanned, &user.BanReason, &user.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
@@ -128,6 +139,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ok, err := auth.VerifyPassword(req.Password, passwordHash)
 	if err != nil || !ok {
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	if user.IsBanned {
+		writeError(w, http.StatusForbidden, "this account has been suspended by an instance administrator")
 		return
 	}
 

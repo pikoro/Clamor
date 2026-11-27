@@ -317,6 +317,30 @@ func (h *Hub) GetOnlineStatus(ctx context.Context, userID int64) string {
 	return "offline"
 }
 
+// Stats returns live WebSocket connection and online user counts on this node.
+func (h *Hub) Stats() (connections int, onlineUsers int) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	onlineUsers = len(h.clients)
+	for _, conns := range h.clients {
+		connections += len(conns)
+	}
+	return connections, onlineUsers
+}
+
+// DisconnectUser forcibly closes all active WebSocket connections for a user (e.g. global ban).
+func (h *Hub) DisconnectUser(userID int64) {
+	h.mu.RLock()
+	conns := make([]*Client, 0, len(h.clients[userID]))
+	for c := range h.clients[userID] {
+		conns = append(conns, c)
+	}
+	h.mu.RUnlock()
+	for _, c := range conns {
+		_ = c.conn.Close()
+	}
+}
+
 // authenticateToken validates either a user JWT or a Discord-style Bot token.
 func (h *Hub) authenticateToken(ctx context.Context, rawToken string) (int64, string, bool, error) {
 	tok := strings.TrimSpace(rawToken)
@@ -324,6 +348,10 @@ func (h *Hub) authenticateToken(ctx context.Context, rawToken string) (int64, st
 	tok = strings.TrimPrefix(tok, "Bearer ")
 
 	if claims, err := h.tokens.ParseAccessToken(tok); err == nil {
+		var isBanned bool
+		if err := h.db.QueryRow(ctx, `SELECT is_banned FROM users WHERE id = $1`, claims.UserID).Scan(&isBanned); err != nil || isBanned {
+			return 0, "", false, fmt.Errorf("account suspended")
+		}
 		return claims.UserID, claims.Username, false, nil
 	}
 
@@ -335,7 +363,7 @@ func (h *Hub) authenticateToken(ctx context.Context, rawToken string) (int64, st
 		SELECT u.id, u.username
 		FROM bot_tokens bt
 		JOIN users u ON u.id = bt.bot_user_id
-		WHERE bt.token_hash = $1 AND u.is_bot = TRUE
+		WHERE bt.token_hash = $1 AND u.is_bot = TRUE AND u.is_banned = FALSE
 	`, hash).Scan(&botID, &username)
 	if err != nil {
 		return 0, "", false, err

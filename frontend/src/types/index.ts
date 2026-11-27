@@ -11,6 +11,9 @@ export interface User {
   custom_status: string;
   status: UserStatus;
   bot?: boolean;
+  is_admin?: boolean;
+  is_banned?: boolean;
+  ban_reason?: string;
   created_at?: string;
 }
 

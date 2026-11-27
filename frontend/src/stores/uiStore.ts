@@ -9,7 +9,8 @@ export type ModalType =
   | 'invite'
   | 'guild_settings'
   | 'user_settings'
-  | 'quick_switcher';
+  | 'quick_switcher'
+  | 'admin_dashboard';
 
 export type RightDrawerType = 'members' | 'search' | 'pins' | 'thread' | null;
 

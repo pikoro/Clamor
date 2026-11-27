@@ -45,6 +45,9 @@ type User struct {
 	Status       string    `json:"status"`
 	Bot          bool      `json:"bot,omitempty"`
 	BotOwnerID   *int64    `json:"bot_owner_id,string,omitempty"`
+	IsAdmin      bool      `json:"is_admin,omitempty"`
+	IsBanned     bool      `json:"is_banned,omitempty"`
+	BanReason    string    `json:"ban_reason,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 

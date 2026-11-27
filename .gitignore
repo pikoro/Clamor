@@ -12,6 +12,7 @@ coverage.out
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # Desktop (Tauri / Rust)
 desktop/src-tauri/target/
